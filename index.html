@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autoform</title>
+    <link rel="inline stylesheet" href="style.css">
+    <script src="https://addsoupbase.com/css.js" blocking="render" crossorigin="anonymous"></script>
+    <script type="module" src="main.js" blocking="render"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html-minifier-terser@7.2.0/dist/htmlminifier.umd.bundle.min.js"
+        crossorigin="anonymous" defer
+        integrity="sha384-B5qT0VgTL685vWrtyMkPswITn4u6ap/tfHwzwzD5Xk9VFeza1bhYl2QLkyYKxGWh"></script>
+    <script src="https://cdn.jsdelivr.net/npm/terser@5.47/dist/bundle.min.js"
+        integrity="sha384-/W5kBpSH6eEFN3y1CiThOvEkqUSoD8I5KHbz9Nlj1LwxzZ/r97BZM3UimN9SHHce"
+        crossorigin="anonymous" defer></script>
+
+</head>
+
+<body>
+    <hgroup>
+        <h1>Name</h1>
+        <!-- <h2>File Observer Changer</h2> -->
+    </hgroup>
+    <section>
+        <span>Note: the
+            <a target="_blank" rel="noopener noreferrer nofollow"
+                href="https://developer.mozilla.org/en-US/docs/Web/API/FileSystemObserver#browser_compatibility">FileSystemObserver</a>
+            API is a core part of this web app, and is currently<strong class="unsupported critical">
+                not</strong> supported in this browser.<span class="unsupported"> Polling will be used
+                instead!</span>
+        </span>
+    </section>
+    <section class="box">
+        <strong>Settings</strong>
+        <label><select>
+                <option value="auto" id="AutoDetect" selected>Auto Detect</option>
+                <option value="Windows">Windows</option>
+                <option value="Linux">Linux</option>
+                <option value="MacOS">MacOS</option>
+            </select> Select OS (FileSystemObserver works different <a
+                href="https://developer.chrome.com/blog/file-system-observer#:~:text=Note%3A%20On%20Windows%20%22moved%22%20events%20aren%27t%20supported%20between%20directories.%20They%20are%20reported%20as%20a%20%22disappeared%22%20from%20the%20source%20directory%20and%20an%20%22appeared%22%20in%20the%20destination%20directory.%20They%20are%20reported%20as%20%22moved%22%20when%20the%20source%20and%20destination%20are%20in%20the%20same%20directory."
+                target="_blank">depending on operating system</a>)</label>
+        <label><input type="url" placeholder="http://localhost:3000" id="server"> Resolve URLs to this URL</label>
+    </section>
+    <section class="box">
+        <strong>Choose a directory or file. Drag and drop supported</strong>
+        <div style="display:flex;place-content:space-around" id="upload">
+            <button name="directory" autofocus>Upload Directory</button>
+            <!-- <button name="file">Upload File</button> -->
+            <input type="file" webkitdirectory id="fallbackInput" multiple style="display:none">
+        </div>
+    </section>
+    <section class="box" id="progress">
+        <progress id="meter"></progress>
+    </section>
+    <marquee><em class="critical" style="font-weight: bold;">If you installed chromium via flatpak, writing to files may
+            not
+            work!</em></marquee>
+    <script>
+        Map.prototype.getOrInsert ||
+            Object.defineProperty(Map.prototype, 'getOrInsert', {
+                value(key, value) {
+                    if (!this.has(key)) this.set(key, value)
+                    return this.get(key)
+                }
+            })
+        if (typeof FileSystemObserver !== 'function')
+            [].forEach.call(document.getElementsByClassName('unsupported'), o => o.style.display = 'inline')
+    </script>
+</body>
+
+</html>

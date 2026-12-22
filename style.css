@@ -1,0 +1,55 @@
+html {
+    font-family: monospace;
+    letter-spacing: -.4px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+.unsupported {
+    display: none;
+}
+
+button {
+    width: fit-content;
+}
+
+input {
+    font-size: 1em;
+    transition: color .1s ease
+}
+
+input:invalid:not(:focus) {
+    color: red
+}
+
+#progress {
+    display: none
+}
+
+.box {
+    padding: 10px;
+    margin: 10px;
+    border: 1px solid black;
+    display: grid;
+    width: fit-content;
+}
+
+.critical {
+    color: hsl(0, 100%, 45%)
+}
+
+h2,
+h3,
+h4,
+h5,
+h6 {
+    margin: 0
+}
+
+.box> :where(strong, span):first-child {
+    margin-top: 5px;
+    margin-bottom: 10px;
+    text-align: center;
+}
