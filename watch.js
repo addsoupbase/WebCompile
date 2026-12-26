@@ -25,10 +25,11 @@ async function liquify(path) {
     let file = await readHandle.getFile()
     let type = file.type
     let text = await parseFile(file, new URL(path, base), type, root.name)
-    if (await file.text() !== text) {
-        let outPath = untemplate(path.split('/').at(-1))
-        let parentFolder = await getParentHandle(readHandle)
-        let writeHandle = await parentFolder.getFileHandle(outPath, { create: true })
+    let outPath = untemplate(path.split('/').at(-1))
+    let parentFolder = await getParentHandle(readHandle)
+    let writeHandle = await parentFolder.getFileHandle(outPath, { create: true })
+    if (await(await writeHandle.getFile()).text() !== text) {
+        // only write f it changed
         let writer = await writeHandle.createWritable({ keepExistingData: false, mode: 'exclusive' })
         try {
             await writer.write(text)
@@ -54,7 +55,7 @@ const trigger = new class Listener {
         let parent = await getParentHandle(handle)
         let o = TREE.observables.get(await TREE.path(parent))
         // update directory entries
-        addHandle({path:path.pathname, handle})
+        addHandle({ path: path.pathname, handle })
         if (o) for (let template of o) await liquify(template)
     }
     async disappeared() {
@@ -108,10 +109,10 @@ async function start(rootDir) {
     }
 }
 function addHandle(e) {
-    let { handle,path } = e
-    if (path[0]==='/')path = path.substring(1)
-        path = encodeURI([root.name, path || ''].join('/'))
-    if (!path.split('/').some(o=>REGEX.ignore.test(o))) {
+    let { handle, path } = e
+    if (path[0] === '/') path = path.substring(1)
+    path = encodeURI([root.name, path || ''].join('/'))
+    if (!path.split('/').some(o => REGEX.ignore.test(o))) {
         console.log(`Add ${path}`)
         if (handle instanceof FileSystemDirectoryHandle) TREE.dirs.set(path, e)
         else {

@@ -74,6 +74,31 @@ async function parseCSSFile(code, path, context) {
             }
                 break
             case 'supports': {
+                let { supports } = rule
+                // if (supports.includes('(browser: ') || supports.includes('(platform: ')) 
+                let platforms = supports.replace(/(?:browser|platform):\s*(\w+)/g, (_, o) => {
+                    switch (o.toLowerCase()) {
+                        case 'ios':
+                            return `-webkit-touch-callout: none`
+                        case 'macos':
+                        case 'macintosh':
+                            return `not (-webkit-touch-callout: none)) and (-apple-pay-button-style: black)`
+                        case 'chromium':
+                        case 'chrome':
+                        case 'edge':
+                        case 'brave':
+                        case 'opera':
+                        case 'blink':
+                            return `-webkit-box-reflect: inherit`
+                        case 'safari':
+                        case 'webkit':
+                            return `-apple-pay-button-style: black`
+                        case 'firefox':
+                        case 'gecko':
+                            return `-moz-force-broken-image-icon: 1`
+                    }
+                })
+                rule.supports = platforms
                 for (let k of rule.rules) await handleRule(k, rule.rules)
             }
             // default: debugger
