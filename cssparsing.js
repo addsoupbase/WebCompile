@@ -1,4 +1,3 @@
-
 import { CSSRegex, REGEX, ReworkCSS } from './data.js'
 const css = window[Symbol.for('[[CSSModule]]')]
 export default parseCSSFile
@@ -45,14 +44,8 @@ function splitCSSValues(value) {
 async function parseCSSFile(code, path, context) {
     code = code.replace(/var\s*\(\s*--c-(\w[\w-]*)\s*\)/gis, (_, match) => {
         match = match.split('-').map((o, i) => i === 0 ? o : o[0].toUpperCase() + o.slice(1)).join('')
-        if (!context.originalKeys.has(match)) {
-            let handle = context.context.getProp(context.context.global, match)
-            let value = context.context.dump(handle)
-            handle.dispose()
-            if (value == null) throw ReferenceError(`Can't find variable: ${match}`)
-            return value
-        }
-        throw ReferenceError(`Variable collides: ${match}`)
+        if (!(match in context)) throw ReferenceError(`Can't find variable: ${match}`)
+        return context[match]
         // return e[0]
     })
 

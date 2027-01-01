@@ -224,10 +224,13 @@ Object.defineProperties(Blob.prototype, {
 function percentEncode(char) {
     return `%${char.charCodeAt().toString(16)}`
 }
-import { newAsyncContext } from 'https://esm.sh/quickjs-emscripten'
-import { AsyncArena } from 'https://esm.sh/quickjs-emscripten-sync'
-
-class CustomArena extends AsyncArena {
+const handler = {}
+const revokes = new Map
+class Context extends function () {
+    let { proxy, revoke } = Proxy.revocable(Object.create(Context.prototype), handler)
+    // revokes.set(proxy, revoke)
+    return proxy
+} {
     #path
     #rootName
     resolve(path) {
@@ -337,51 +340,26 @@ class CustomArena extends AsyncArena {
         }
     }
     async GetFileInfo(path) {
-        let file = await this.#getFile(path)
-        if (this.#native) return file
-        return {
-            name: file.name,
-            size: file.size,
-            type: file.type,
-            lastModified: file.lastModified
-        }
+        return await this.#getFile(path)
     }
+    document = null
     html(strings, ...subs) {
         if (typeof strings === 'string') return escapeHTML(strings)
         return escapeHTMLTagged(strings, ...subs)
     }
-    #vm
-    constructor(path, rootName, vm) {
-        super(vm, {
-            isMarshalable: true,
-            asyncify: true
-        })
-        this.#vm = vm
+    escapeHTML = escapeHTML
+    escapeHTMLTagged = escapeHTMLTagged
+    uneval = uneval
+    constructor(path, rootName) {
+        super()
         this.#path = path
-        this.#rootName = rootName
-        let scope = {
-            path: path.pathname.slice(1).split('/').slice(1).join('/'), URL,
-            root: rootName, location: new URL(path),
-            uneval, escapeHTML, escapeHTMLTagged,
-            fileName: path.pathname.split('/').at(-1)
-        }
-        for (let n of Object.getOwnPropertyNames(new.target.prototype)) if (n[0] !== '_') {
-            let t = this[n]
-            scope[n] = typeof t === 'function' ? t.bind(this) : t
-        }
-        let that = this
-        this.#with = {
-            ...scope,
-            get document() {
-                return that.document || null
-            }
-        }
-        this.expose(scope)
+        this.#rootName = this.rootName = rootName
+        this.path = path.pathname.slice(1).split('/').slice(1).join('/')
+        this.fileName = path.pathname.split('/').at(-1)
     }
-    #with
     [Symbol.dispose]() {
-        this.dispose()
-        this.#vm.dispose()
+        revokes.get(this)()
+        revokes.delete(this)
     }
     async minify(text, type, settings) {
         if (arguments.length === 1) {
@@ -405,50 +383,52 @@ class CustomArena extends AsyncArena {
         }
         throw TypeError(`Unsupported mime type "${type}"`, { cause: this.#path })
     }
-    _originalKeys = new Set
-    #native = false
-    async _eval(code, path, isNative) {
+    async eval(code, path, isNative) {
         code = code.trim()
-        if (isNative) {
-            this.#native = true
-            return await evaluateCode(code, this.#with)
-        }
-        else {
-            this.#native = false
-            if (code.startsWith('return')) code = code.slice('return'.length)
-            try {
-                return await this.evalCodeAsync(
-                    `'use strict';try{${code}
-}catch(e){e.cause='Evaluating \\'${JSON.stringify(this.#path)}\\'';throw e}`, path + '')
-            }
-
-            catch (e) {
-                let c = window[e.name]
-                console.error(code, path.toString())
-                throw (typeof c === 'function' && c.prototype instanceof Error ? c : Error)(e.message)
-            }
-        }
+        if (code.startsWith('return')) code = code.slice('return'.length)
+        return evaluateCode(code, this)
     }
 }
-export async function VM(path, rootName) {
-    let vm = await newAsyncContext()
-    let arena = new CustomArena(path, rootName, vm)
-    arena.rootName = rootName
+Context.prototype[Symbol.unscopables] = Object.freeze({
+    __proto__: null,
+    arguments: true,
+    NaN: true,
+    undefined: true,
+    eval,
+    window,
+    Math,
+    globalThis,
+    Set,
+    Map,
+    WeakSet,
+    WeakMap,
+    parseInt,
+    Infinity,
+    parseFloat,
+    URL,
+    URLSearchParams,
+    Array,
+    Object,
+    Reflect,
+    Number,
+    String,
+    BigInt,
+    Promise,
+    Function,
+    WeakRef,
+    FinalizationRegistry
+})
+export async function CreateContext(path, rootName) {
+    let context = new Context(path, rootName)
     let p = path.pathname.slice(1)
     let myDirectory = new URL('./', path).pathname.slice(1)
     let befores = [...TREE.befores].sort((a, b) => b[0].length - a[0].length)
-    let beforeCodes = []
     for (let [, { handle }] of befores) if (p.startsWith(myDirectory)) {
         let file = await handle.getFile()
-        beforeCodes.push(await file.text())
+        await context.eval(await file.text())
     }
-    // let parent = await getParentHandle(TREE.get(path.pathname.slice(1)))
-    arena.originalKeys = new Set(await arena._eval(
-        `Reflect.ownKeys(this)`
-    ))
-    await arena._eval(`${beforeCodes.join('\n;')}`, ' ? before.js')
     for (let n of TREE.observables.values()) n.delete(path)
-    return arena
+    return context
 }
 import *as acorn from 'https://cdn.jsdelivr.net/npm/acorn@8.19.0/+esm'
 import *as astring from 'https://cdn.jsdelivr.net/npm/astring@1.9.0/+esm'
@@ -559,6 +539,40 @@ function transform(node) {
             return node
     }
 }
+function transformTopLevelVars(ast) {
+    ast.body = ast.body.flatMap(function (node) {
+        if (node.type !== 'VariableDeclaration' || node.kind !== 'var')
+            return [node]
+
+        return node.declarations.map(function (decl) {
+            if (decl.id.type !== 'Identifier')
+                throw SyntaxError('Destructuring var declarations are unsupported')
+
+            return {
+                type: 'ExpressionStatement',
+                expression: {
+                    type: 'AssignmentExpression',
+                    operator: '=',
+                    left: {
+                        type: 'MemberExpression',
+                        object: { type: 'ThisExpression' },
+                        property: decl.id,
+                        computed: false,
+                        optional: false
+                    },
+                    right: decl.init || {
+                        type: 'UnaryExpression',
+                        operator: 'void',
+                        prefix: true,
+                        argument: { type: 'Literal', value: 0 }
+                    }
+                }
+            }
+        })
+    })
+
+    return ast
+}
 export function compile(code) {
     let ast = acorn.parse(code, {
         ecmaVersion: 'latest',
@@ -567,9 +581,11 @@ export function compile(code) {
         allowReturnOutsideFunction: true
     })
     transform(ast)
-    return `${astring.generate(ast).trim()}
+    transformTopLevelVars(ast)
+    let out = `${astring.generate(ast).trim()}
 return ${lastExpressionName}
 var ${lastExpressionName}`.trimStart()
+    return out
 }
 let dummyElement
 export function escapeHTML(s) {

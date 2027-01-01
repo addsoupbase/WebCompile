@@ -1,5 +1,5 @@
 import parseCSSFile from './cssparsing.js'
-import { untemplate, getRelativeURL, REGEX, base, TREE, VM, uneval, escapeHTML, escapeHTMLTagged, CSSRegex } from './data.js'
+import { untemplate, getRelativeURL, REGEX, base, TREE, CreateContext, uneval, escapeHTML, escapeHTMLTagged, CSSRegex } from './data.js'
 /*const revokers = new WeakMap
 const unscopables = Object.freeze({
     __proto__: null,
@@ -31,137 +31,13 @@ const unscopables = Object.freeze({
     FinalizationRegistry
 })*/
 const MINIFIED = `/*M*/`
-/*function MakeProxy() {
-    let { proxy, revoke } = Proxy.revocable(Object.create(Context.prototype), Context.handler)
-    revokers.set(proxy, revoke)
-    return proxy
-}
-class Context extends MakeProxy {
-    // #scopes = new Set
-    // AddEnvironment(other) {
-    //     this.#scopes.add(other)
-    // }
-    static handler = {
-        set(t, p, v, r) {
-            if (!(p in Context.prototype)) return Reflect.set(t, p, v, r)
-        },
-        // has() { }
-    }
-    #path
-    type = 'unknown'
-    node = null
-    get path() {
-        let o = this.#path.pathname
-        if (o[0] === '/') o = o.slice(1)
-        return o
-    }
-    get fileName() {
-        return this.path.split('/').at(-1)
-    }
-    get document() {
-        return this.node?.ownerDocument || document
-    }
-    #resolve(path) {
-        if (path.startsWith('~/')) path = new URL(path.slice(2), base).pathname.slice(1)
-        else path = new URL(path, this.#path).pathname.slice(1)
-        if (!path.startsWith(this.#rootName)) path = `${this.#rootName}/${path}`
-        return path
-    }
-    watch(path) {
-        // mainly useful to be called in the template script
-        // if requesting files are conditionally requested
-        path = this.#resolve(path)
-        if (!this.#exists(path)) throw ReferenceError(`Path not found: ${path}`)
-        TREE.observables.getOrInsert(path, new Set)
-            .add(this.path)
-    }
-    async get(path) {
-        let p = path
-        path = this.#resolve(path)
-        let handle = TREE.files.get(path) || TREE.dirs.get(path)
-        this.watch(p)
-        handle = handle.handle
-        if (handle instanceof FileSystemFileHandle) handle = await handle.getFile()
-        return handle
-    }
-    async getFile(path) {
-        let out = await this.get(path)
-        if (out instanceof File) return out
-        throw TypeError(`Path is not a file: ${path}`)
-    }
-    async dataURL(path, embedContext) {
-        let file = await this.get(path)
-        if (!(file instanceof Blob)) throw TypeError(`Cannot convert a directory to a dataURL: ${path}`)
-        return file.toDataURL(embedContext)
-    }
-    async inline(path) {
-        let out = await this.get(path)
-        if (out instanceof Blob) out = out.text()
-        else out = (await Array.fromAsync(out.keys())).sort()
-        return out
-    }
-    #echoed = null
-    echoEnd() {
-        this.#cursor = this.#echoed = null
-    }
-    toString() {
-        return this.#echoed || ''
-    }
-    #cursor = null
-    #echo(str) {
-        switch (this.type) {
-            case 'document': {
-                let range = this.document.createRange()
-                range.selectNode(this.#cursor ??= this.node)
-                let frag = range.createContextualFragment(str),
-                    last = frag.lastChild
-                this.#cursor.parentNode.insertBefore(frag, this.#cursor.nextSibling)
-                this.#cursor = last ?? this.#cursor
-            }
-                break
-            default:
-                this.#echoed += str
-        }
-    }
-    echo(string = '') {
-        this.#echo(string)
-        return ''
-    }
-    #exists(path) {
-        return TREE.files.has(path) || TREE.dirs.has(path)
-    }
-    exists(path) {
-        path = new URL(path, new URL(this.#path, base)).pathname.slice(1)
-        return this.#exists(path)
-    }
-    html(strings, ...subs) {
-        if (typeof strings === 'string') return escapeHTML(strings)
-        return escapeHTMLTagged(strings, ...subs)
-    }
-    #rootName
-    get root() { return this.#rootName }
-    constructor(file, path, rootName) {
-        super()
-        this.#rootName = rootName
-        this.#path = path
-        for (let n of TREE.observables.values()) n.delete(this.path)
-        // reset any listening files, they might change in the next call
-    }
-}*/
-/*let elementUnscopables = Element.prototype[Symbol.unscopables]
-for (let i in elementUnscopables) delete elementUnscopables[i]
-Object.assign(elementUnscopables, Context.prototype[Symbol.unscopables] = unscopables)
-Object.assign(Context.prototype, {
-    [Symbol.unscopables]: unscopables,
-    uneval
-})*/
 async function GenericReplacement(sourceCode, context, regex, path) {
     for (let match of sourceCode.matchAll(regex)) {
         let full = match[0],
             code = match.groups?.code ?? match[1],
             isNative = !!match.groups.isNative
         if (sourceCode.includes(full)) {
-            let result = await context._eval(code, path, isNative)
+            let result = await context.eval(code, path, isNative)
             sourceCode = sourceCode.replaceAll(full, () => result)
         }
     }
@@ -189,7 +65,7 @@ async function JSScript({ code, context, path, sourceType = 'classic' }) {
     return out && MINIFIED + out
 }
 export async function parseFile(file, path, type, rootName) {
-    using context = await VM(path, rootName)
+    let context = await CreateContext(path, rootName)
     let sourceCode = await file.text()
     switch (file.type) {
         case 'text/css':
@@ -282,7 +158,7 @@ async function parseHTMLFile(code, path, context, type) {
                             if (value.includes(fullValue)) {
                                 let attr = context.attr = node.getAttributeNode(attrName)
                                 // context.type = 'attribute'
-                                let v = await context._eval(code, path)
+                                let v = await context.eval(code, path)
                                 attr.value = value = value.replaceAll(fullValue, () => v)
                             }
                         }
@@ -293,7 +169,7 @@ async function parseHTMLFile(code, path, context, type) {
                     let value = node.textContent
                     for (let { 0: fullValue, groups: { code } } of node.textContent.matchAll(REGEX.HTMLInjectionWithinAttribute)) {
                         if (value.includes(fullValue)) {
-                            let v = await context._eval(code, path)
+                            let v = await context.eval(code, path)
                             node.textContent = value = value.replaceAll(fullValue, () => v)
                         }
                     }
@@ -366,7 +242,7 @@ async function parseHTMLFile(code, path, context, type) {
                             let rel = node.getAttribute('rel').split(' ').filter(o => o !== 'inline').join(' ').trim()
                             rel ? node.setAttribute('rel', rel) : node.removeAttribute('rel')
                             let style = page.createElement('style')
-                            node.getAttributeNames().forEach(attr => style.setAttribute(attr, node.getAttribute(attr)))
+                            node.getAttributeNames().forEach(attr => !/^(?:rel|href)$/.test(attr) &&style.setAttribute(attr, node.getAttribute(attr)))
                             // save attr
                             let src = new URL(node.href)
                             if (src.origin !== path.origin) console.warn(`Cannot inline external stylesheet: ${src}`)
@@ -403,7 +279,7 @@ async function parseHTMLFile(code, path, context, type) {
                         isNative = RegExp.$1
                     let range = document.createRange()
                     node.parentNode?.nodeType === Node.ELEMENT_NODE && range.selectNode(node.parentNode)
-                    let r = await context._eval(code, path, isNative)
+                    let r = await context.eval(code, path, isNative)
                     let result = range.createContextualFragment(r)
                     if (result.childNodes.length) node.replaceWith(result)
                     else node.remove()
