@@ -1,5 +1,5 @@
 import parseCSSFile from './cssparsing.js'
-import { untemplate, getRelativeURL, REGEX, base, TREE, CreateContext, escapeHTML, escapeHTMLTagged, CSSRegex } from './data.js'
+import { untemplate,getText, getRelativeURL, REGEX, base, TREE, CreateContext, escapeHTML, escapeHTMLTagged, CSSRegex } from './data.js'
 const MINIFIED = `/*M*/`
 async function GenericReplacement(sourceCode, context, regex, path) {
     for (let match of sourceCode.matchAll(regex)) {
@@ -30,13 +30,13 @@ async function CSSInjectionScript({ code, context, path }) {
 async function JSScript({ code, context, path, sourceType = 'classic' }) {
     if (code.startsWith(MINIFIED) || code === '') return code
     let txt = await MultilineCommentInjection(code, context, path)
-    let out = Terser.minify_sync(txt, { compress: { drop_debugger: true }, format: { semicolons: true }, module: sourceType === 'module' }).code
+    let out = Terser.minify_sync(txt, { compress: { drop_debugger: false }, format: { semicolons: true }, module: sourceType === 'module' }).code
         .replace(/;$/, '')
     return out && MINIFIED + out
 }
 export async function parseFile(file, path, type, rootName) {
     let context = await CreateContext(path, rootName)
-    let sourceCode = await file.text()
+    let sourceCode = await getText(path)
     switch (file.type) {
         case 'text/css':
             // context.type = 'css'

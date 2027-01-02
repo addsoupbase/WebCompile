@@ -1,8 +1,8 @@
-import { REGEX, base, TREE, untemplate, getParentHandle } from './data.js'
+import { REGEX, getText, base, TREE, untemplate, getParentHandle, fileMetadataCache } from './data.js'
 import { parseFile } from './evaluate.js'
 export const observer = new FileSystemObserver(async e => {
     for (let change of e)
-        await handleChange(change)
+        handleChange(change)
 })
 
 const detectedOS = navigator.userAgentData?.platform ||
@@ -20,6 +20,7 @@ else autoDetectElement.textContent += ` (${detectedOS})`
  */
 async function liquify(path) {
     if (path[0] === '/') path = path.substring(1)
+    console.time(path)
     let readHandle = TREE.files.get(path)?.handle
     if (!readHandle) throw ReferenceError(`Path not found: ${path}`)
     let file = await readHandle.getFile()
@@ -27,8 +28,8 @@ async function liquify(path) {
     let text = await parseFile(file, new URL(path, base), type, root.name)
     let outPath = untemplate(path.split('/').at(-1))
     let parentFolder = await getParentHandle(readHandle)
-    let writeHandle = await parentFolder.getFileHandle(outPath, { create: true })
-    if (await(await writeHandle.getFile()).text() !== text) {
+    if (await getText(new URL(outPath, new URL(path, base))) !== text) {
+        let writeHandle = await parentFolder.getFileHandle(outPath, { create: true })
         // only write f it changed
         let writer = await writeHandle.createWritable({ keepExistingData: false, mode: detectedOS === 'Windows' ? 'siloed' : 'exclusive' })
         try {
@@ -36,14 +37,20 @@ async function liquify(path) {
             await writer.close()
             console.log(`Wrote to ${outPath}`)
         }
-        catch(e) {
+        catch (e) {
             await writer.abort()
+            throw e
+        }
+        finally {
+            console.timeEnd(path)
         }
     }
+    else console.timeEnd(path)
 }
 
 const trigger = new class Listener {
     async modified(path, handle) {
+        // console.time(path)
         let notifyThese = TREE.observables.get(path.pathname.slice(1))
         if (REGEX.template.test(handle.name)) await liquify(path.pathname)
         if (notifyThese)
@@ -51,13 +58,16 @@ const trigger = new class Listener {
                 // files that were watching this one
                 await liquify(new URL(path, base).pathname)
             }
+        // console.timeEnd(path)
     }
     async appeared(path, handle) {
         let parent = await getParentHandle(handle)
+        // console.time(path)
         let o = TREE.observables.get(await TREE.path(parent))
         // update directory entries
         addHandle({ path: path.pathname, handle })
         if (o) for (let template of o) await liquify(template)
+        // console.timeEnd(path)
     }
     async disappeared() {
 
@@ -66,13 +76,18 @@ const trigger = new class Listener {
 
     }
 }
+
 async function handleChange(change) {
-    if (change.relativePathComponents.some(o=>REGEX.ignore.test(o))) return
+    if (change.relativePathComponents.some(o => REGEX.ignore.test(o))) return
     // let path = change.relativePathComponents.join('/')
     if (change.type === 'modified') {
-        console.log(`Modified:`, change)
+        let url = new URL([root.name].concat(change.relativePathComponents).join('/'), base)
+        let path = url.pathname.substring(1)
+        getText.cache.delete(path)
+        fileMetadataCache.delete(path)
+        console.log(`Modified:`, url + '')
         await trigger.modified(
-            new URL([root.name].concat(change.relativePathComponents).join('/'), base),
+            url,
             change.changedHandle
         )
     }
@@ -82,9 +97,13 @@ async function handleChange(change) {
             // sometimes it says appeared when actually just modified
             return await handleChange(change)
         }
-        console.log(`Appeared:`, change)
+        let url = new URL([root.name].concat(change.relativePathComponents).join('/'), base)
+        console.log(`Appeared:`, url + '')
+        let path = url.pathname.substring(1)
+        getText.cache.delete(path)
+        fileMetadataCache.delete(path)
         await trigger.appeared(
-            new URL([root.name].concat(change.relativePathComponents).join('/'), base),
+            url,
             change.changedHandle
         )
     }

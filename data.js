@@ -79,6 +79,18 @@ export async function getParentHandle(handle) {
     for (let p of segments) h = await h.getDirectoryHandle(p)
     return h
 }
+export async function getText(path) {
+    let textCache = getText.cache
+    if (typeof path === 'string') path = new URL(path)
+    path = path.pathname.substring(1)
+    if (textCache.has(path)) return textCache.get(path)
+    let h = TREE.files.get(path)
+    if (!h || !(h.handle instanceof FileSystemFileHandle)) throw TypeError(`${path} is not found or is not a file`)
+    let text = (await h.handle.getFile()).toString()
+    textCache.set(path, text)
+    return text
+}
+getText.cache = new Map
 export const TREE = {
     root: null,
     /**
@@ -226,6 +238,7 @@ function percentEncode(char) {
 }
 const handler = {}
 const revokes = new Map
+export const fileMetadataCache = new Map
 class Context extends function () {
     let { proxy, revoke } = Proxy.revocable(Object.create(Context.prototype), handler)
     // revokes.set(proxy, revoke)
@@ -285,23 +298,29 @@ class Context extends function () {
         return (await Array.fromAsync(dir.keys())).sort()
     }
     async GetImageInfo(path) {
+        let p = this.resolve(path)
+        if (fileMetadataCache.has(p)) return fileMetadataCache.get(p)
         let file = await this.#getFile(path)
         let src = URL.createObjectURL(file)
         let img = new Image
         try {
             img.src = src
             await img.decode()
-            return {
+            let o = {
                 width: img.naturalWidth,
                 height: img.naturalHeight,
                 type: file.type
             }
+            fileMetadataCache.set(p, o)
+            return o
         }
         finally {
             URL.revokeObjectURL(src)
         }
     }
     async GetAudioInfo(path) {
+        let p = this.resolve(path)
+        if (fileMetadataCache.has(p)) return fileMetadataCache.get(p)
         let file = await this.#getFile(path)
         let src = URL.createObjectURL(file)
         let audio = new Audio
@@ -310,16 +329,20 @@ class Context extends function () {
             audio.src = src
             audio.load()
             await h.until(audio, 'loadedmetadata', 'error')
-            return {
+            let o = {
                 duration: audio.duration,
                 type: file.type
             }
+            fileMetadataCache.set(p, o)
+            return o
         }
         finally {
             URL.revokeObjectURL(src)
         }
     }
     async GetVideoInfo(path) {
+        let p = this.resolve(path)
+        if (fileMetadataCache.has(p)) return fileMetadataCache.get(p)
         let file = await this.#getFile(path)
         let src = URL.createObjectURL(file)
         let video = document.createElement('video')
@@ -328,12 +351,14 @@ class Context extends function () {
             video.src = src
             video.load()
             await h.until(video, 'loadedmetadata', 'error')
-            return {
+            let o = {
                 width: video.videoWidth,
                 height: video.videoHeight,
                 duration: video.duration,
                 type: file.type
             }
+            fileMetadataCache.set(p, o)
+            return o
         }
         finally {
             URL.revokeObjectURL(src)
@@ -613,12 +638,13 @@ export async function evaluateCode(code, context) {
     return text
 }
 function createFunction(code, context) {
+    let ogCode = code
     let out = cachedFunctions.get(code)
     if (out) return out
     code = `${/*context.node ? `with(this.node)` : */''}with(this)return(async()=>{'use strict';try{${compile(code)}
 ;}catch(e){e.cause='Evaluating '+this.path;throw e}})()`
     if (cachedFunctions.size > 100) cachedFunctions.clear()
     out = Function(code)
-    cachedFunctions.set(code, out)
+    cachedFunctions.set(ogCode, out)
     return out
 }
