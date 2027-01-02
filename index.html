@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Autoform</title>
+    <title>WebCompile</title>
     <link rel="inline stylesheet" href="style.css">
     <script src="https://addsoupbase.com/css.js" blocking="render" crossorigin="anonymous"></script>
     <script type="module" src="main.js" blocking="render"></script>
@@ -14,7 +14,7 @@
     <script src="https://cdn.jsdelivr.net/npm/terser@5.47/dist/bundle.min.js"
         integrity="sha384-/W5kBpSH6eEFN3y1CiThOvEkqUSoD8I5KHbz9Nlj1LwxzZ/r97BZM3UimN9SHHce"
         crossorigin="anonymous" defer></script>
-
+    <script src="https://addsoupbase.com/uneval.js" crossorigin="anonymous"></script>
 </head>
 
 <body>
@@ -44,7 +44,7 @@
         <label><input type="url" placeholder="http://localhost:3000" id="server"> Resolve URLs to this URL</label>
     </section>
     <section class="box">
-        <strong>Choose a directory or file. Drag and drop supported</strong>
+        <strong>Choose a directory <!--or file. Drag and drop supported--></strong>
         <div style="display:flex;place-content:space-around" id="upload">
             <button name="directory" autofocus>Upload Directory</button>
             <!-- <button name="file">Upload File</button> -->

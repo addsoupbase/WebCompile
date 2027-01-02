@@ -598,89 +598,6 @@ export function escapeHTMLTagged(strings, ...subs) {
         out += `${strings[i]}${i < length ? escapeHTML(subs[i]) : ''}`
     return out
 }
-export function uneval(o) {
-    // if (all.has(o)) return '(' + all.get(o) + ')'
-    if (Array.isArray(o)) {
-        let arr = []
-        for (let i = 0, l = o.length; i < l; ++i) {
-            if (i in o) arr.push(uneval(o[i]))
-            else arr.push('')
-        }
-        return `[${arr.join(',')}]`
-    }
-    if (o === null) return 'null'
-    if (typeof document !== 'undefined' && o instanceof HTMLAllCollection) return 'document.all'
-    if (o instanceof WeakMap || o instanceof WeakSet) return `new ${o.constructor.name}`
-    if (o instanceof RegExp)
-        return `/${o.source}/${o.flags}`
-    if (o instanceof Map) {
-        if (!o.size) return `new Map`
-        return `new Map([${Array.from(o, uneval)}])`
-    }
-    if (o instanceof Set) {
-        if (!o.size) return `new Set`
-        return `new Set([${Array.from(o, uneval)}])`
-    }
-    switch (typeof o) {
-        case 'number': {
-            if (o !== o) return '0/0'
-            if (o === 1 / 0) return '1/0'
-            if (o === -1 / 0) return '-1/0'
-            if (Object.is(o, -0)) return '-0'
-            let str = o.toString()
-            if (!Number.isInteger(o)) return str.slice(str[0] === '0')
-            if (o.toExponential().length < str.length) return o.toExponential()
-            for (let { 0: radix, 1: prefix } of [[2, '0b'], [8, '0o'], [16, '0x']]) {
-                let variant = (o < 0 ? '-' : '') + prefix + Math.abs(o).toString(radix)
-                if (variant.length < str.length) str = variant
-            }
-            return str
-        }
-        default: return String(o)
-        case 'bigint': return o + 'n'
-        case 'function':
-            if (globalThis[o.name] === o) return o.name
-            o = o.toString()
-            if (o.startsWith('class')) return o
-            return (/^(?:async\s+)?function|=>.*(?:\{.*\})?$/s.test(o) ? o : 'function ' + o)
-        case 'object': {
-            return '{' + (Object.getPrototypeOf(o) === null ? '__proto__:null,' : '') + Reflect.ownKeys(Object(o)).map(key => {
-                let out = ''
-                let descriptor = Object.getOwnPropertyDescriptor(o, key)
-                if (descriptor.set || descriptor.get) {
-                    let s = []
-                    let k = uneval(key)
-                    descriptor.set && s.push(`${descriptor.set}`.replace(/^function /, `set ${k}`).replace(descriptor.set.name, ''))
-                    descriptor.get && s.push(`${descriptor.get}`.replace(/^function /, `get ${k}`).replace(descriptor.get.name, ''))
-                    return s.join(',')
-                }
-                let val = o[key]
-                if (val === o) return ''
-                if (typeof val === 'function') {
-                    let v = val.toString()
-                    if ((!/=>.*(?:\{.*\})?$/s.test(v) && !val.hasOwnProperty('prototype') && !v.endsWith('{ [native code] }')) || /^(?:Async)?GeneratorFunction$/.test(val.constructor.name)) {
-                        // method syntax
-                        return v
-                    }
-                }
-                if (typeof key === 'symbol') out = `[${uneval(key)}]`
-                else if (key === '__proto__') out = `['__proto__']`
-                else out = `${/^[\p{ID_Continue}$]+$/u.test(key) ? key : uneval(key)}`
-                return out + `:${uneval(val)}`
-            }).filter(o => o !== '').join(',') + '}'
-        }
-        case 'string': return JSON.stringify(o)
-        case 'undefined': return 'void 0'
-        case 'symbol': {
-            const syms = Object.getOwnPropertyNames(Symbol).filter(o => typeof Symbol[o] === 'symbol').map(o => Symbol[o])
-            let desc = o.description
-            if (syms.includes(o)) return desc
-            let key = Symbol.keyFor(o)
-            if (typeof key === 'string') return `Symbol.for(${uneval(key)})`
-            return `Symbol(${desc == null ? '' : uneval(`${desc}`)})`
-        }
-    }
-}
 const cachedFunctions = new Map
 export async function evaluateCode(code, context) {
     let result = await createFunction(code.trim(), context).call(context)
@@ -705,4 +622,3 @@ function createFunction(code, context) {
     cachedFunctions.set(code, out)
     return out
 }
-window.tree = TREE

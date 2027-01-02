@@ -1,35 +1,5 @@
 import parseCSSFile from './cssparsing.js'
-import { untemplate, getRelativeURL, REGEX, base, TREE, CreateContext, uneval, escapeHTML, escapeHTMLTagged, CSSRegex } from './data.js'
-/*const revokers = new WeakMap
-const unscopables = Object.freeze({
-    __proto__: null,
-    arguments: true,
-    NaN: true,
-    undefined: true,
-    eval,
-    window,
-    Math,
-    globalThis,
-    Set,
-    Map,
-    WeakSet,
-    WeakMap,
-    parseInt,
-    Infinity,
-    parseFloat,
-    URL,
-    URLSearchParams,
-    Array,
-    Object,
-    Reflect,
-    Number,
-    String,
-    BigInt,
-    Promise,
-    Function,
-    WeakRef,
-    FinalizationRegistry
-})*/
+import { untemplate, getRelativeURL, REGEX, base, TREE, CreateContext, escapeHTML, escapeHTMLTagged, CSSRegex } from './data.js'
 const MINIFIED = `/*M*/`
 async function GenericReplacement(sourceCode, context, regex, path) {
     for (let match of sourceCode.matchAll(regex)) {
@@ -287,8 +257,8 @@ async function parseHTMLFile(code, path, context, type) {
                 break
         }
     }
-    await injectOtherStuff(page)
     baseElement?.remove()
+    await injectOtherStuff(page)
     return (await HTMLMinifier.minify(`${page.doctype ? `<!doctype ${page.doctype.name}>` : ''}${page.documentElement.outerHTML}`, {
         decodeEntities: true,
         collapseBooleanAttributes: true,
@@ -296,7 +266,7 @@ async function parseHTMLFile(code, path, context, type) {
         removeAttributeQuotes: true,
         // collapseWhitespace: true,
         removeOptionalTags: true,
-        removeComments: true,
+        removeComments: false, // i think we keep these
         removeScriptTypeAttributes: true,
         removeStyleLinkTypeAttributes: true
     })).trim()

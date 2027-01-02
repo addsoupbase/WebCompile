@@ -5,12 +5,12 @@ export const observer = new FileSystemObserver(async e => {
         await handleChange(change)
 })
 
-// const detectedOS = navigator.userAgentData?.platform ||
-//     navigator.userAgent.match(/Linux|Mac OS|Windows/)?.[0]
-//     || null
-// const autoDetectElement = document.getElementById('AutoDetect')
-// if (!detectedOS) autoDetectElement.remove()
-// else autoDetectElement.textContent += ` (${detectedOS})`
+const detectedOS = navigator.userAgentData?.platform ||
+    navigator.userAgent.match(/Linux|Mac OS|Windows/)?.[0]
+    || null
+const autoDetectElement = document.getElementById('AutoDetect')
+if (!detectedOS) autoDetectElement.remove()
+else autoDetectElement.textContent += ` (${detectedOS})`
 
 /**
  * Evaluates a template file and writes to the output file
@@ -30,13 +30,14 @@ async function liquify(path) {
     let writeHandle = await parentFolder.getFileHandle(outPath, { create: true })
     if (await(await writeHandle.getFile()).text() !== text) {
         // only write f it changed
-        let writer = await writeHandle.createWritable({ keepExistingData: false, mode: 'exclusive' })
+        let writer = await writeHandle.createWritable({ keepExistingData: false, mode: detectedOS === 'Windows' ? 'siloed' : 'exclusive' })
         try {
             await writer.write(text)
+            await writer.close()
             console.log(`Wrote to ${outPath}`)
         }
-        finally {
-            await writer.close()
+        catch(e) {
+            await writer.abort()
         }
     }
 }
@@ -66,6 +67,7 @@ const trigger = new class Listener {
     }
 }
 async function handleChange(change) {
+    if (change.relativePathComponents.some(o=>REGEX.ignore.test(o))) return
     // let path = change.relativePathComponents.join('/')
     if (change.type === 'modified') {
         console.log(`Modified:`, change)
